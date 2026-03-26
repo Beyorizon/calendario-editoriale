@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
-import { Plus, Filter, Edit2, Share2, Upload } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { Plus, Filter, Edit2, Share2, Upload, Download } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select";
-import { ContentDialog, ContentEntry, PostType, ContentStatus } from "./components/content-dialog";
+import { ContentDialog, ContentEntry, PostType, ContentStatus, FormatType, ObjectiveType } from "./components/content-dialog";
 import { CalendarView } from "./components/calendar-view";
 import { ContentList } from "./components/content-list";
 import { ShareExport } from "./components/share-export";
@@ -22,13 +22,8 @@ import { Input } from "./components/ui/input";
 import { Label } from "./components/ui/label";
 import { Textarea } from "./components/ui/textarea";
 
-const ornellaLogo = new URL(
-  "../assets/ffa00a589fb18723bb4e007cb68a72ff11284ab9.png",
-  import.meta.url,
-).toString();
-
 // Dati di default
-const defaultEntries: ContentEntry[] = [
+const defaultEntries: ContentEntry[] = false ? [
   // Ottobre-Novembre 2025 - Piano Editoriale Trattoria Ornella
   {
     id: "1",
@@ -424,10 +419,11 @@ const defaultEntries: ContentEntry[] = [
     date: new Date(2025, 11, 31, 12, 0), // 31 dicembre 2025 ore 12:00
     coverImage: "https://images.unsplash.com/photo-1626128021426-ec3c94f61626?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxuZXclMjB5ZWFyJTIwY2VsZWJyYXRpb24lMjBpdGFsaWFuJTIwcmVzdGF1cmFudHxlbnwxfHx8fDE3NzQ0ODAxNjl8MA&ixlib=rb-4.1.0&q=80&w=1080",
   },
-];
+] : [];
 
 export default function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
+  const importInputRef = useRef<HTMLInputElement>(null);
   
   // Inizializzazione lazy state con localStorage
   const [headerTitle, setHeaderTitle] = useState(() => {
@@ -477,9 +473,9 @@ export default function App() {
   const [logoUrl, setLogoUrl] = useState<string | null>(() => {
     try {
       const saved = localStorage.getItem('calendar-logo');
-      return saved || ornellaLogo;
+      return saved || null;
     } catch {
-      return ornellaLogo;
+      return null;
     }
   });
 
@@ -513,9 +509,8 @@ export default function App() {
   // Salva automaticamente il logo
   useEffect(() => {
     try {
-      if (logoUrl) {
-        localStorage.setItem('calendar-logo', logoUrl);
-      }
+      if (logoUrl) localStorage.setItem('calendar-logo', logoUrl);
+      else localStorage.removeItem('calendar-logo');
     } catch (e) {
       console.error('Errore nel salvataggio del logo:', e);
     }
@@ -530,6 +525,105 @@ export default function App() {
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const isPostType = (value: unknown): value is PostType =>
+    value === "instagram" || value === "facebook" || value === "tiktok" || value === "linkedin" || value === "twitter";
+
+  const isFormatType = (value: unknown): value is FormatType =>
+    value === "reel" || value === "carosello" || value === "statico" || value === "storia" || value === "video";
+
+  const isObjectiveType = (value: unknown): value is ObjectiveType =>
+    value === "awareness" ||
+    value === "emozione" ||
+    value === "credibilita" ||
+    value === "prodotto" ||
+    value === "informativo" ||
+    value === "processo" ||
+    value === "engagement" ||
+    value === "conversione" ||
+    value === "traffico" ||
+    value === "community";
+
+  const isContentStatus = (value: unknown): value is ContentStatus =>
+    value === "draft" || value === "in-review" || value === "scheduled" || value === "published";
+
+  const handleExportData = () => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      title: headerTitle,
+      description: headerDescription,
+      logoUrl,
+      entries: entries.map((entry) => ({
+        ...entry,
+        date: entry.date.toISOString(),
+      })),
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `calendario-editoriale-${new Date().toISOString().slice(0, 10)}.json`;
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportDataFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const text = await file.text();
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      window.alert("File non valido: JSON non parsabile.");
+      return;
+    }
+
+    const importedTitle = typeof parsed?.title === "string" ? parsed.title : "Calendario Editoriale";
+    const importedDescription =
+      typeof parsed?.description === "string" ? parsed.description : "Gestisci i contenuti social dei tuoi clienti";
+    const importedLogoUrl = typeof parsed?.logoUrl === "string" ? parsed.logoUrl : null;
+
+    const rawEntries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+    const importedEntries: ContentEntry[] = rawEntries.map((raw: any, index: number) => {
+      const date = new Date(raw?.date);
+      const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+
+      const postType: PostType = isPostType(raw?.postType) ? raw.postType : "instagram";
+      const format: FormatType = isFormatType(raw?.format) ? raw.format : "statico";
+      const objective: ObjectiveType = isObjectiveType(raw?.objective) ? raw.objective : "awareness";
+      const status: ContentStatus = isContentStatus(raw?.status) ? raw.status : "draft";
+
+      return {
+        id: typeof raw?.id === "string" ? raw.id : `${Date.now()}-${index}`,
+        client: typeof raw?.client === "string" ? raw.client : "",
+        week: typeof raw?.week === "string" ? raw.week : "",
+        postName: typeof raw?.postName === "string" ? raw.postName : "",
+        postType,
+        format,
+        dish: typeof raw?.dish === "string" ? raw.dish : "",
+        objective,
+        caption: typeof raw?.caption === "string" ? raw.caption : "",
+        status,
+        date: safeDate,
+        coverImage: typeof raw?.coverImage === "string" ? raw.coverImage : "",
+        clientComments: typeof raw?.clientComments === "string" ? raw.clientComments : "",
+      };
+    });
+
+    setHeaderTitle(importedTitle);
+    setHeaderDescription(importedDescription);
+    setLogoUrl(importedLogoUrl);
+    setEntries(importedEntries);
   };
 
   const handleSave = (entry: Omit<ContentEntry, "id">) => {
@@ -634,6 +728,29 @@ export default function App() {
                       <Share2 className="mr-1 sm:mr-2 h-3 w-3 sm:h-4 sm:w-4" />
                       <span className="hidden sm:inline">Condividi</span>
                     </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => importInputRef.current?.click()}
+                    >
+                      <Upload className="mr-1 sm:mr-2 h-3 w-3 sm:h-4 sm:w-4" />
+                      <span className="hidden sm:inline">Importa</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleExportData}
+                    >
+                      <Download className="mr-1 sm:mr-2 h-3 w-3 sm:h-4 sm:w-4" />
+                      <span className="hidden sm:inline">Esporta</span>
+                    </Button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      className="hidden"
+                      onChange={handleImportDataFile}
+                    />
                   </div>
                 </div>
               </div>
