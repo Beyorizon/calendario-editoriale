@@ -1,0 +1,13 @@
+node_modules/
+.cache/
+.DS_Store
+Thumbs.db
+.env
+*.log
+coverage/
+.vscode/
+.idea/
+
+# Keep build output tracked for server deployment via GitHub
+# If you prefer not to commit dist, remove the next line.
+!dist/
